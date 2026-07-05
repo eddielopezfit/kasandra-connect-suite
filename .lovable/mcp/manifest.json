@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "sdk_version": "0.20.0",
+  "path": "/mcp",
+  "auth": {
+    "type": "none"
+  },
+  "mcp": {
+    "server": {
+      "name": "kasandra-connect-mcp",
+      "version": "0.1.0",
+      "title": "Kasandra Prieto — Tucson Real Estate"
+    },
+    "tools": [
+      {
+        "name": "get_market_pulse",
+        "title": "Get Tucson market pulse",
+        "description": "Fetch the latest Tucson / Pima County real estate market snapshot: median sale price, days on market, sale-to-list ratio, inventory, and editorial notes.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_guides",
+        "title": "List Tucson real estate guides",
+        "description": "List the free bilingual Tucson real estate guides published on kasandraprietorealtor.com. Optionally filter guide slugs by a case-insensitive keyword.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "filter": {
+              "description": "Optional case-insensitive substring to filter guide slugs.",
+              "type": "string"
+            }
+          }
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_contact_info",
+        "title": "Get Kasandra's contact info",
+        "description": "Return Kasandra Prieto's public contact channels and booking link (bilingual Tucson REALTOR®, Corner Connect | Realty Executives Arizona Territory).",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
