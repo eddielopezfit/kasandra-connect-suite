@@ -2,8 +2,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
+import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/supabase/vite";
 import fs from "fs";
 import nodePath from "path";
+
 
 // ---------------------------------------------------------------------------
 // SEO PRERENDER DATA
@@ -301,8 +303,10 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       isDev && componentTagger(),
+      mcpPlugin(),
       seoPrerender(),
     ].filter(Boolean),
+
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
