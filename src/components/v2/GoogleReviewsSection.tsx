@@ -112,7 +112,8 @@ const GoogleReviewsSection = () => {
     );
   }
 
-  const current = reviews[activeIndex];
+  // A refresh can replace five fallback items with a shorter live review list.
+  const current = reviews[activeIndex % reviews.length];
 
   return (
     <section className="py-16 lg:py-20 bg-cc-navy">

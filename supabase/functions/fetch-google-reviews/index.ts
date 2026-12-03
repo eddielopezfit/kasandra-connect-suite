@@ -1,7 +1,8 @@
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { checkRateLimit, extractRateLimitKey, rateLimitResponse } from "../_shared/rateLimit.ts";
+import { checkRateLimit, extractRateLimitKey } from "../_shared/rateLimit.ts";
+import { unavailableReviewsResponse } from "./response.ts";
 
 /**
  * fetch-google-reviews
@@ -46,7 +47,8 @@ serve(async (req) => {
       const supabase = createClient(supabaseUrl, supabaseKey);
       const rlKey = extractRateLimitKey(req, {});
       const rl = await checkRateLimit(supabase, rlKey, 'fetch-google-reviews');
-      if (!rl.allowed) return rateLimitResponse(corsHeaders);
+      // Keep the quota guard; this optional read tells the client to use its fallback.
+      if (!rl.allowed) return unavailableReviewsResponse(corsHeaders);
     }
 
     const GOOGLE_PLACES_API_KEY = Deno.env.get('GOOGLE_PLACES_API_KEY');

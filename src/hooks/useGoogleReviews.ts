@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
 
@@ -16,10 +17,14 @@ interface GoogleReviewsResponse {
   status?: string;
   error?: string;
   hint?: string;
+  retryAfterSeconds?: number;
 }
 
 const CACHE_KEY = 'cc_google_reviews_cache';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
+const RETRY_KEY = 'cc_google_reviews_retry_after';
+const RETRY_DELAY_MS = 60 * 1000;
+let retryAfter = 0;
 
 // Curated fallback reviews for graceful degradation
 const FALLBACK_REVIEWS: GoogleReview[] = [
@@ -60,8 +65,49 @@ interface CachedReviews {
   cachedAt: number;
 }
 
-async function fetchGoogleReviews(): Promise<{ reviews: GoogleReview[]; source: 'live' | 'cache' | 'fallback' }> {
-  // Strategy 1: Try live API
+function readCachedReviews(): GoogleReview[] | undefined {
+  try {
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (cached) {
+      const { reviews, cachedAt }: CachedReviews = JSON.parse(cached);
+      if (Number.isFinite(cachedAt) && Date.now() - cachedAt >= 0 &&
+          Date.now() - cachedAt < CACHE_TTL_MS && Array.isArray(reviews) && reviews.length > 0 &&
+          reviews.every(review => typeof review?.author === 'string' && typeof review?.text === 'string' &&
+            typeof review?.time === 'string' && Number.isFinite(review?.rating))) {
+        return reviews;
+      }
+    }
+  } catch {
+    // Corrupt or unavailable storage must not prevent the static fallback.
+  }
+}
+
+function nextRetryAt(): number {
+  try {
+    const persisted = Number(localStorage.getItem(RETRY_KEY));
+    return Math.max(retryAfter, Number.isFinite(persisted) ? persisted : 0);
+  } catch {
+    return retryAfter;
+  }
+}
+
+function deferRetry(seconds?: number) {
+  const delay = typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+    ? seconds * 1000 : RETRY_DELAY_MS;
+  retryAfter = Date.now() + delay;
+  try {
+    localStorage.setItem(RETRY_KEY, String(retryAfter));
+  } catch {
+    // The in-memory deadline still prevents immediate retries.
+  }
+}
+
+async function fetchGoogleReviews(): Promise<GoogleReviewsResult> {
+  // Reuse a successful live response across page reloads before spending API quota.
+  const cached = readCachedReviews();
+  if (cached) return { reviews: cached, source: 'cache' };
+  if (Date.now() < nextRetryAt()) return { reviews: FALLBACK_REVIEWS, source: 'fallback' };
+
   try {
     const { data, error } = await supabase.functions.invoke<GoogleReviewsResponse>(
       "fetch-google-reviews"
@@ -81,28 +127,22 @@ async function fetchGoogleReviews(): Promise<{ reviews: GoogleReview[]; source: 
       return { reviews: data.reviews, source: 'live' };
     }
 
+    let retrySeconds = data?.retryAfterSeconds;
+    if (error instanceof FunctionsHttpError) {
+      // Preserve compatibility with older deployments returning HTTP 429.
+      const header = Number(error.context.headers.get('Retry-After'));
+      if (Number.isFinite(header) && header > 0) retrySeconds = header;
+    }
+    deferRetry(retrySeconds);
     if (data?.error) {
       logger.warn('[GoogleReviews] API returned error:', data.status, data.error);
     }
   } catch (e) {
+    deferRetry();
     logger.warn('[GoogleReviews] API call failed:', e);
   }
 
-  // Strategy 2: Try cache
-  try {
-    const cached = localStorage.getItem(CACHE_KEY);
-    if (cached) {
-      const { reviews, cachedAt }: CachedReviews = JSON.parse(cached);
-      if (Date.now() - cachedAt < CACHE_TTL_MS && reviews.length > 0) {
-        if (import.meta.env.DEV) logger.log('[GoogleReviews] Using cached reviews');
-        return { reviews, source: 'cache' };
-      }
-    }
-  } catch (e) {
-    logger.warn('[GoogleReviews] Failed to read cache:', e);
-  }
-
-  // Strategy 3: Return fallback
+  // Static fallback is never cached as a verified Google response.
   if (import.meta.env.DEV) logger.log('[GoogleReviews] Using fallback reviews');
   return { reviews: FALLBACK_REVIEWS, source: 'fallback' };
 }
@@ -121,6 +161,8 @@ export const useGoogleReviews = () => {
       return fetchGoogleReviews();
     },
     staleTime: 1000 * 60 * 60, // 1 hour
-    retry: 1, // Only 1 retry since we have fallback
+    gcTime: CACHE_TTL_MS,
+    retry: false, // Optional data resolves through cache/fallback instead of retry storms.
+    refetchOnWindowFocus: false,
   });
 };
